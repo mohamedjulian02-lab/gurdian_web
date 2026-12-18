@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>العاب الحارس المصغره</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#0f1226;--card:#1b1f3f;--ac:#ffd35c;--tx:#f2f4ff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,"Segoe UI",Tahoma,sans-serif;text-align:center;user-select:none;touch-action:none}
+header{padding:12px 8px 4px}
+header h1{margin:0;font-size:20px;color:var(--ac)}
+header small{opacity:.8}
+nav{display:flex;gap:8px;justify-content:center;padding:8px}
+nav button{background:var(--card);color:var(--tx);border:2px solid transparent;padding:10px 16px;border-radius:14px;font-size:16px}
+nav button.on{border-color:var(--ac);color:var(--ac)}
+#stage{display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px}
+canvas{background:#0b6b3a;border-radius:14px;max-width:96vw;touch-action:none;box-shadow:0 0 0 6px #5b3a1e}
+#info{font-size:18px;min-height:26px}
+button.act{background:var(--ac);color:#222;border:0;padding:10px 22px;border-radius:12px;font-size:16px;font-weight:700}
+footer{padding:14px;font-size:13px;opacity:.75}
+</style>
+</head>
+<body>
+<header><h1>🎮 العاب الحارس المصغره</h1><small id="dev">👑 برعايه المطور الاعظم</small></header>
+<nav>
+  <button data-g="billiards">🎱 بلياردو</button>
+  <button data-g="snake">🐍 ثعبان</button>
+  <button data-g="2048">🔢 2048</button>
+</nav>
+<div id="stage">
+  <div id="info"></div>
+  <canvas id="cv" width="360" height="360"></canvas>
+  <button class="act" id="restart">🔄 اعاده</button>
+</div>
+<footer>اسحب في اللعبه للتحكم — برعايه المطور الاعظم 👑</footer>
+
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), info = document.getElementById('info');
+let game = null, raf = 0;
+
+function stop(){ cancelAnimationFrame(raf); clearInterval(window._tick); cv.onpointerdown=cv.onpointermove=cv.onpointerup=null; window.onkeydown=null; }
+function pos(e){ const r=cv.getBoundingClientRect(); return {x:(e.clientX-r.left)*cv.width/r.width, y:(e.clientY-r.top)*cv.height/r.height}; }
+function haptic(){ if(tg&&tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light'); }
+
+/* ---------------------------------------------------------------- بلياردو */
+function billiards(){
+  cv.width=360; cv.height=560; cv.style.background='#0b6b3a';
+  const R=11, W=cv.width, H=cv.height, pockets=[[0,0],[W,0],[0,H/2],[W,H/2],[0,H],[W,H]], PR=20;
+  let balls=[], cue, aim=null, score=0, shots=0, moving=false;
+  const cols=['#e53935','#fdd835','#1e88e5','#8e24aa','#fb8c00','#43a047','#6d4c41','#111'];
+  function rack(){
+    balls=[]; let k=0;
+    for(let r=0;r<4;r++) for(let c=0;c<=r;c++){ if(k>=8) break;
+      balls.push({x:W/2+(c-r/2)*(R*2+1), y:150+r*(R*2-2), vx:0, vy:0, col:cols[k++], in:false}); }
+    cue={x:W/2,y:H-110,vx:0,vy:0,col:'#fff',in:false}; score=0; shots=0;
+  }
+  rack();
+  const all=()=>balls.concat([cue]);
+  function step(){
+    moving=false;
+    for(const b of all()){
+      if(b.in) continue;
+      b.x+=b.vx; b.y+=b.vy; b.vx*=0.985; b.vy*=0.985;
+      if(Math.hypot(b.vx,b.vy)<0.05){b.vx=b.vy=0;} else moving=true;
+      if(b.x<R){b.x=R;b.vx*=-.9} if(b.x>W-R){b.x=W-R;b.vx*=-.9}
+      if(b.y<R){b.y=R;b.vy*=-.9} if(b.y>H-R){b.y=H-R;b.vy*=-.9}
+      for(const p of pockets) if(Math.hypot(b.x-p[0],b.y-p[1])<PR){
+        if(b===cue){b.x=W/2;b.y=H-110;b.vx=b.vy=0; score=Math.max(0,score-1);} else {b.in=true;score++;haptic();}
+      }
+    }
+    const L=all().filter(b=>!b.in);
+    for(let i=0;i<L.length;i++) for(let j=i+1;j<L.length;j++){
+      const a=L[i],b=L[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
+      if(d<R*2&&d>0){
+        const nx=dx/d,ny=dy/d,ov=R*2-d; a.x-=nx*ov/2;a.y-=ny*ov/2;b.x+=nx*ov/2;b.y+=ny*ov/2;
+        const p=(a.vx-b.vx)*nx+(a.vy-b.vy)*ny; a.vx-=p*nx;a.vy-=p*ny;b.vx+=p*nx;b.vy+=p*ny;
+      }
+    }
+  }
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle='#0b6b3a';ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#000';for(const p of pockets){ctx.beginPath();ctx.arc(p[0],p[1],PR,0,7);ctx.fill();}
+    for(const b of all()){ if(b.in) continue;
+      ctx.beginPath();ctx.arc(b.x,b.y,R,0,7);ctx.fillStyle=b.col;ctx.fill();
+      ctx.beginPath();ctx.arc(b.x-3,b.y-3,3,0,7);ctx.fillStyle='rgba(255,255,255,.6)';ctx.fill(); }
+    if(aim&&!moving){
+      ctx.strokeStyle='rgba(255,255,255,.8)';ctx.setLineDash([6,6]);ctx.beginPath();
+      ctx.moveTo(cue.x,cue.y);ctx.lineTo(cue.x-(aim.x-cue.x)*1.2,cue.y-(aim.y-cue.y)*1.2);ctx.stroke();ctx.setLineDash([]);
+      ctx.strokeStyle='#d7a86e';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(cue.x,cue.y);ctx.lineTo(aim.x,aim.y);ctx.stroke();ctx.lineWidth=1;
+    }
+  }
+  function loop(){
+    for(let i=0;i<2;i++) step();
+    draw();
+    info.textContent=`🎱 الكرات: ${score}/8   |   التسديدات: ${shots}`+(score>=8?'  🏆 فزت!':'');
+    raf=requestAnimationFrame(loop);
+  }
+  cv.onpointerdown=e=>{ if(!moving){aim=pos(e);} };
+  cv.onpointermove=e=>{ if(aim) aim=pos(e); };
+  cv.onpointerup=()=>{
+    if(!aim||moving) {aim=null;return;}
+    const dx=cue.x-aim.x, dy=cue.y-aim.y, d=Math.min(Math.hypot(dx,dy),140);
+    if(d>8){ const a=Math.atan2(dy,dx); cue.vx=Math.cos(a)*d/7; cue.vy=Math.sin(a)*d/7; shots++; haptic(); }
+    aim=null;
+  };
+  game={restart:rack}; loop();
+}
+
+/* ---------------------------------------------------------------- ثعبان */
+function snake(){
+  cv.width=cv.height=360; const N=18, C=20;
+  let s, dir, nd, food, score, dead;
+  function reset(){ s=[{x:9,y:9},{x:8,y:9},{x:7,y:9}]; dir=nd={x:1,y:0}; score=0; dead=false; place(); }
+  function place(){ do{food={x:Math.floor(Math.random()*N),y:Math.floor(Math.random()*N)};}while(s.some(p=>p.x==food.x&&p.y==food.y)); }
+  reset();
+  function tick(){
+    if(dead) return;
+    dir=nd; const h={x:s[0].x+dir.x,y:s[0].y+dir.y};
+    if(h.x<0||h.y<0||h.x>=N||h.y>=N||s.some(p=>p.x==h.x&&p.y==h.y)){dead=true;haptic();draw();return;}
+    s.unshift(h);
+    if(h.x==food.x&&h.y==food.y){score++;place();} else s.pop();
+    draw();
+  }
+  function draw(){
+    ctx.fillStyle='#10213a';ctx.fillRect(0,0,360,360);
+    ctx.fillStyle='#ff5252';ctx.beginPath();ctx.arc(food.x*C+10,food.y*C+10,8,0,7);ctx.fill();
+    s.forEach((p,i)=>{ctx.fillStyle=i?'#66bb6a':'#a5d6a7';ctx.fillRect(p.x*C+1,p.y*C+1,C-2,C-2);});
+    info.textContent=dead?`💀 انتهت! النقاط: ${score}`:`🐍 النقاط: ${score}`;
+  }
+  const turn=(x,y)=>{ if(x!==-dir.x||y!==-dir.y) nd={x,y}; };
+  let sx,sy;
+  cv.onpointerdown=e=>{sx=e.clientX;sy=e.clientY;};
+  cv.onpointerup=e=>{ const dx=e.clientX-sx, dy=e.clientY-sy;
+    if(Math.abs(dx)>Math.abs(dy)) turn(dx>0?1:-1,0); else turn(0,dy>0?1:-1); };
+  window.onkeydown=e=>{ const k={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key]; if(k) turn(k[0],k[1]); };
+  window._tick=setInterval(tick,130); game={restart:reset}; draw();
+}
+
+/* ---------------------------------------------------------------- 2048 */
+function g2048(){
+  cv.width=cv.height=360; cv.style.background='#bbada0'; let g, score, over;
+  const colors={0:'#cdc1b4',2:'#eee4da',4:'#ede0c8',8:'#f2b179',16:'#f59563',32:'#f67c5f',64:'#f65e3b',128:'#edcf72',256:'#edcc61',512:'#edc850',1024:'#edc53f',2048:'#edc22e'};
+  function add(){ const e=[]; g.forEach((r,y)=>r.forEach((v,x)=>{if(!v)e.push([x,y]);})); if(!e.length) return; const [x,y]=e[Math.floor(Math.random()*e.length)]; g[y][x]=Math.random()<.9?2:4; }
+  function reset(){ g=Array.from({length:4},()=>[0,0,0,0]); score=0; over=false; add(); add(); draw(); }
+  function slide(row){
+    let a=row.filter(v=>v), out=[];
+    for(let i=0;i<a.length;i++){ if(a[i]===a[i+1]){out.push(a[i]*2);score+=a[i]*2;i++;} else out.push(a[i]); }
+    while(out.length<4) out.push(0); return out;
+  }
+  function move(d){
+    if(over) return; const before=JSON.stringify(g);
+    const rot=(m)=>m[0].map((_,i)=>m.map(r=>r[i]).reverse());
+    let t=g; for(let i=0;i<d;i++) t=rot(t);
+    t=t.map(slide); for(let i=0;i<(4-d)%4;i++) t=rot(t); g=t;
+    if(JSON.stringify(g)!==before){ add(); haptic(); }
+    draw();
+    const can=g.some((r,y)=>r.some((v,x)=>!v||(g[y][x+1]===v)||(g[y+1]&&g[y+1][x]===v)));
+    if(!can){over=true; draw();}
+  }
+  function draw(){
+    ctx.fillStyle='#bbada0';ctx.fillRect(0,0,360,360);
+    g.forEach((r,y)=>r.forEach((v,x)=>{
+      ctx.fillStyle=colors[v]||'#3c3a32';ctx.beginPath();ctx.roundRect(x*88+8,y*88+8,80,80,8);ctx.fill();
+      if(v){ctx.fillStyle=v<8?'#776e65':'#fff';ctx.font='bold '+(v>=1024?26:32)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(v,x*88+48,y*88+48);} }));
+    info.textContent=over?`💀 انتهت! النقاط: ${score}`:`🔢 النقاط: ${score}`;
+  }
+  // اتجاهات: 0 يسار، 1 اعلى (بعد التدوير)
+  let sx,sy;
+  cv.onpointerdown=e=>{sx=e.clientX;sy=e.clientY;};
+  cv.onpointerup=e=>{ const dx=e.clientX-sx, dy=e.clientY-sy;
+    if(Math.max(Math.abs(dx),Math.abs(dy))<20) return;
+    if(Math.abs(dx)>Math.abs(dy)) move(dx<0?0:2); else move(dy<0?3:1); };
+  window.onkeydown=e=>{ const k={ArrowLeft:0,ArrowRight:2,ArrowUp:3,ArrowDown:1}[e.key]; if(k!==undefined) move(k); };
+  game={restart:reset}; reset();
+}
+
+/* ---------------------------------------------------------------- التشغيل */
+const games={billiards,snake,'2048':g2048};
+function open_(name){
+  stop(); cv.style.background='#0b6b3a'; ctx.setTransform(1,0,0,1,0,0);
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.g===name));
+  (games[name]||billiards)(); location.hash=name;
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>open_(b.dataset.g));
+document.getElementById('restart').onclick=()=>game&&game.restart&&game.restart();
+open_((location.hash||'#billiards').slice(1));
+</script>
+</body>
+</html>
